@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Traffic Management Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 30px;
+            gap: 20px;
+        }
+
+        .status-card {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.15);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s ease;
+        }
+
+        .status-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .status-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .status-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+
+        .chart-title {
+            color: #1e3c72;
+            font-size: 1.4em;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        .routes-panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+
+        .route-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .route-card:hover {
+            transform: translateX(10px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+
+        .route-card.recommended {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        }
+
+        .route-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .route-name {
+            font-size: 1.3em;
+            font-weight: bold;
+        }
+
+        .congestion-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .congestion-low {
+            background: #38ef7d;
+            color: #000;
+        }
+
+        .congestion-medium {
+            background: #ffd700;
+            color: #000;
+        }
+
+        .congestion-high {
+            background: #ff4444;
+            color: #fff;
+        }
+
+        .route-details {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .route-detail {
+            text-align: center;
+        }
+
+        .detail-value {
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+
+        .detail-label {
+            font-size: 0.85em;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+
+        .incidents-panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 25px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+
+        .incident-item {
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .incident-icon {
+            font-size: 2em;
+        }
+
+        .incident-details {
+            flex: 1;
+        }
+
+        .incident-type {
+            font-weight: bold;
+            font-size: 1.1em;
+            margin-bottom: 5px;
+        }
+
+        .weather-widget {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .weather-icon {
+            font-size: 3em;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: none;
+            font-size: 1em;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s ease;
+        }
+
+        button:hover {
+            transform: scale(1.02);
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            font-size: 1.2em;
+        }
+
+        .alert {
+            background: #ff6b6b;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        .prediction-timeline {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            gap: 10px;
+        }
+
+        .timeline-item {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .timeline-time {
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .timeline-congestion {
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚗 Smart Traffic Management System</h1>
+            <p>Real-Time Predictive Traffic Analysis & Route Optimization</p>
+        </header>
+
+        <div class="controls">
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;">
+                <div class="control-group">
+                    <label>Origin:</label>
+                    <input type="text" id="origin" placeholder="Times Square, NY" value="Times Square, New York, NY">
+                </div>
+                <div class="control-group">
+                    <label>Destination:</label>
+                    <input type="text" id="destination" placeholder="JFK Airport, NY" value="JFK Airport, New York, NY">
+                </div>
+                <div class="control-group">
+                    <label>City:</label>
+                    <input type="text" id="city" placeholder="New York" value="New York">
+                </div>
+            </div>
+            <button onclick="updatePredictions()" style="margin-top: 15px;">🔄 Update Predictions</button>
+        </div>
+
+        <div id="alerts"></div>
+
+        <div class="status-bar">
+            <div class="status-card">
+                <div class="status-label">Current Traffic</div>
+                <div class="status-value" id="current-traffic">--</div>
+                <div class="status-label">Congestion Level</div>
+            </div>
+            <div class="status-card">
+                <div class="status-label">Active Routes</div>
+                <div class="status-value" id="active-routes">0</div>
+                <div class="status-label">Available</div>
+            </div>
+            <div class="status-card">
+                <div class="status-label">Active Incidents</div>
+                <div class="status-value" id="active-incidents">0</div>
+                <div class="status-label">Affecting Traffic</div>
+            </div>
+            <div class="status-card">
+                <div class="status-label">Avg Speed</div>
+                <div class="status-value" id="avg-speed">--</div>
+                <div class="status-label">km/h</div>
+            </div>
+        </div>
+
+        <div class="dashboard-grid">
+            <div class="chart-container">
+                <h3 class="chart-title">📈 Traffic Prediction Timeline</h3>
+                <canvas id="predictionChart"></canvas>
+                <div class="prediction-timeline" id="timeline"></div>
+            </div>
+
+            <div class="chart-container">
+                <h3 class="chart-title">🗺️ Route Comparison</h3>
+                <canvas id="routeChart"></canvas>
+            </div>
+        </div>
+
+        <div class="dashboard-grid">
+            <div class="chart-container">
+                <h3 class="chart-title">🌤️ Weather Impact Analysis</h3>
+                <canvas id="weatherChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <h3 class="chart-title">📊 Congestion Heatmap</h3>
+                <canvas id="heatmapChart"></canvas>
+            </div>
+        </div>
+
+        <div class="routes-panel">
+            <h3 class="chart-title">🛣️ Recommended Routes</h3>
+            <div id="routes-container">
+                <div class="loading">Loading route recommendations...</div>
+            </div>
+        </div>
+
+        <div class="incidents-panel">
+            <h3 class="chart-title">⚠️ Active Incidents</h3>
+            <div id="incidents-container">
+                <p style="color: #666; text-align: center;">No active incidents</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_ENDPOINT = 'http://localhost:5000/api';  // Your Flask backend
+        let predictionChart, routeChart, weatherChart, heatmapChart;
+
+        // Initialize charts
+        function initCharts() {
+            // Prediction Timeline Chart
+            const predCtx = document.getElementById('predictionChart').getContext('2d');
+            predictionChart = new Chart(predCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Predicted Congestion',
+                        data: [],
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }, {
+                        label: 'Current Congestion',
+                        data: [],
+                        borderColor: '#ff6b6b',
+                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            title: {
+                                display: true,
+                                text: 'Congestion Level (%)'
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Route Comparison Chart
+            const routeCtx = document.getElementById('routeChart').getContext('2d');
+            routeChart = new Chart(routeCtx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Estimated Time (min)',
+                        data: [],
+                        backgroundColor: '#667eea'
+                    }, {
+                        label: 'Normal Time (min)',
+                        data: [],
+                        backgroundColor: '#38ef7d'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: true
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Time (minutes)'
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Weather Impact Chart
+            const weatherCtx = document.getElementById('weatherChart').getContext('2d');
+            weatherChart = new Chart(weatherCtx, {
+                type: 'radar',
+                data: {
+                    labels: ['Temperature', 'Humidity', 'Wind Speed', 'Visibility', 'Rain', 'Traffic Impact'],
+                    datasets: [{
+                        label: 'Weather Factors',
+                        data: [0, 0, 0, 0, 0, 0],
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.2)'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            max: 100
+                        }
+                    }
+                }
+            });
+
+            // Heatmap Chart (using bar chart)
+            const heatCtx = document.getElementById('heatmapChart').getContext('2d');
+            heatmapChart = new Chart(heatCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['12 AM', '3 AM', '6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'],
+                    datasets: [{
+                        label: 'Average Congestion by Time',
+                        data: [20, 15, 45, 85, 60, 70, 90, 55],
+                        backgroundColor: function(context) {
+                            const value = context.parsed.y;
+                            if (value < 40) return '#38ef7d';
+                            if (value < 70) return '#ffd700';
+                            return '#ff6b6b';
+                        }
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            title: {
+                                display: true,
+                                text: 'Congestion Level (%)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update predictions
+        async function updatePredictions() {
+            const origin = document.getElementById('origin').value;
+            const destination = document.getElementById('destination').value;
+            const city = document.getElementById('city').value;
+
+            try {
+                // Simulate API call (replace with actual backend)
+                const response = await simulateAPICall(origin, destination, city);
+                
+                updateDashboard(response);
+            } catch (error) {
+                console.error('Error updating predictions:', error);
+                showAlert('Error fetching predictions. Please try again.');
+            }
+        }
+
+        // Simulate API response (replace with actual fetch)
+        async function simulateAPICall(origin, destination, city) {
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    const routes = [
+                        {
+                            name: 'I-95 Highway',
+                            distance: 25.3,
+                            normalTime: 28,
+                            currentTime: 42,
+                            predictedCongestion: 75,
+                            recommended: false
+                        },
+                        {
+                            name: 'Downtown Express',
+                            distance: 22.1,
+                            normalTime: 32,
+                            currentTime: 35,
+                            predictedCongestion: 45,
+                            recommended: true
+                        },
+                        {
+                            name: 'Coastal Route',
+                            distance: 28.7,
+                            normalTime: 35,
+                            currentTime: 38,
+                            predictedCongestion: 35,
+                            recommended: true
+                        }
+                    ];
+
+                    const predictions = [
+                        { time: 'Now', congestion: 75 },
+                        { time: '+15 min', congestion: 80 },
+                        { time: '+30 min', congestion: 85 },
+                        { time: '+45 min', congestion: 78 },
+                        { time: '+60 min', congestion: 65 },
+                        { time: '+90 min', congestion: 50 }
+                    ];
+
+                    const incidents = [
+                        {
+                            type: 'Accident',
+                            location: 'I-95 Exit 23',
+                            severity: 'High',
+                            impact: 'Major delays expected'
+                        },
+                        {
+                            type: 'Construction',
+                            location: 'Main St & 5th Ave',
+                            severity: 'Medium',
+                            impact: 'Lane closure'
+                        }
+                    ];
+
+                    resolve({
+                        routes,
+                        predictions,
+                        incidents,
+                        currentTraffic: 75,
+                        avgSpeed: 35,
+                        weather: {
+                            temp: 22,
+                            humidity: 65,
+                            wind: 15,
+                            visibility: 85,
+                            rain: 20,
+                            impact: 40
+                        }
+                    });
+                }, 1000);
+            });
+        }
+
+        // Update dashboard with new data
+        function updateDashboard(data) {
+            // Update status cards
+            document.getElementById('current-traffic').textContent = data.currentTraffic + '%';
+            document.getElementById('active-routes').textContent = data.routes.length;
+            document.getElementById('active-incidents').textContent = data.incidents.length;
+            document.getElementById('avg-speed').textContent = data.avgSpeed;
+
+            // Update prediction chart
+            predictionChart.data.labels = data.predictions.map(p => p.time);
+            predictionChart.data.datasets[0].data = data.predictions.map(p => p.congestion);
+            predictionChart.update();
+
+            // Update route chart
+            routeChart.data.labels = data.routes.map(r => r.name);
+            routeChart.data.datasets[0].data = data.routes.map(r => r.currentTime);
+            routeChart.data.datasets[1].data = data.routes.map(r => r.normalTime);
+            routeChart.update();
+
+            // Update weather chart
+            weatherChart.data.datasets[0].data = [
+                data.weather.temp,
+                data.weather.humidity,
+                data.weather.wind,
+                data.weather.visibility,
+                data.weather.rain,
+                data.weather.impact
+            ];
+            weatherChart.update();
+
+            // Update routes
+            updateRoutes(data.routes);
+
+            // Update incidents
+            updateIncidents(data.incidents);
+
+            // Update timeline
+            updateTimeline(data.predictions);
+
+            // Show alerts if high congestion
+            if (data.currentTraffic > 70) {
+                showAlert('⚠️ High congestion detected! Consider alternative routes.');
+            }
+        }
+
+        // Update routes panel
+        function updateRoutes(routes) {
+            const container = document.getElementById('routes-container');
+            container.innerHTML = routes.map((route, index) => `
+                <div class="route-card ${route.recommended ? 'recommended' : ''}">
+                    <div class="route-header">
+                        <div class="route-name">${index + 1}. ${route.name}</div>
+                        <div class="congestion-badge ${getCongestionClass(route.predictedCongestion)}">
+                            ${route.predictedCongestion}% Congestion
+                        </div>
+                    </div>
+                    <div class="route-details">
+                        <div class="route-detail">
+                            <div class="detail-value">${route.distance} km</div>
+                            <div class="detail-label">Distance</div>
+                        </div>
+                        <div class="route-detail">
+                            <div class="detail-value">${route.currentTime} min</div>
+                            <div class="detail-label">Current Time</div>
+                        </div>
+                        <div class="route-detail">
+                            <div class="detail-value">${route.currentTime - route.normalTime} min</div>
+                            <div class="detail-label">Delay</div>
+                        </div>
+                    </div>
+                    ${route.recommended ? '<div style="margin-top: 15px; text-align: center; font-weight: bold;">✅ RECOMMENDED ROUTE</div>' : ''}
+                </div>
+            `).join('');
+        }
+
+        // Update incidents panel
+        function updateIncidents(incidents) {
+            const container = document.getElementById('incidents-container');
+            if (incidents.length === 0) {
+                container.innerHTML = '<p style="color: #666; text-align: center;">No active incidents</p>';
+                return;
+            }
+
+            container.innerHTML = incidents.map(incident => `
+                <div class="incident-item">
+                    <div class="incident-icon">⚠️</div>
+                    <div class="incident-details">
+                        <div class="incident-type">${incident.type} - ${incident.severity}</div>
+                        <div>${incident.location}</div>
+                        <div style="font-size: 0.9em; margin-top: 5px; opacity: 0.9;">${incident.impact}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Update timeline
+        function updateTimeline(predictions) {
+            const container = document.getElementById('timeline');
+            container.innerHTML = predictions.slice(0, 4).map(pred => `
+                <div class="timeline-item">
+                    <div class="timeline-time">${pred.time}</div>
+                    <div class="timeline-congestion" style="color: ${getCongestionColor(pred.congestion)}">
+                        ${pred.congestion}%
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Helper functions
+        function getCongestionClass(level) {
+            if (level < 40) return 'congestion-low';
+            if (level < 70) return 'congestion-medium';
+            return 'congestion-high';
+        }
+
+        function getCongestionColor(level) {
+            if (level < 40) return '#38ef7d';
+            if (level < 70) return '#ffd700';
+            return '#ff6b6b';
+        }
+
+        function showAlert(message) {
+            const alertsContainer = document.getElementById('alerts');
+            const alert = document.createElement('div');
+            alert.className = 'alert';
+            alert.textContent = message;
+            alertsContainer.appendChild(alert);
+
+            setTimeout(() => {
+                alert.remove();
+            }, 5000);
+        }
+
+        // Initialize on load
+        window.onload = function() {
+            initCharts();
+            updatePredictions();
+            
+            // Auto-update every 2 minutes
+            setInterval(updatePredictions, 120000);
+        };
+    </script>
+</body>
+</html>
