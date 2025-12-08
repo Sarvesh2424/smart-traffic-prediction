@@ -39,6 +39,8 @@ def initialize_system():
         model_type='lstm'
     )
     
+    traffic_system.prediction_model.load_model("models/traffic_model")
+    
     print("Traffic Management System initialized!")
 
 # =====================================================
@@ -70,16 +72,24 @@ def predict_traffic():
         # Uncomment when system is initialized
         routes, predictions = traffic_system.predict_real_time(origin, destination, city)
         
-        # For now, return mock data
+        avg_speed = None
+        if routes:
+            # km / (min/60) = km/h
+            rt = routes[0].get('duration_traffic') or routes[0].get('currentTime')
+            dist = routes[0].get('distance_km') or routes[0].get('distance')
+            if rt and dist:
+                avg_speed = round(dist / (rt/60.0), 1)
+
         result = {
             "origin": origin,
             "destination": destination,
             "timestamp": datetime.now().isoformat(),
-            "routes": routes,
-            "predictions": predictions,
-            "currentTraffic": predictions[0]["congestion"] if predictions else None,
-            "avgSpeed": predictions[0]["speed"] if predictions else None,
-            "weather": traffic_system.collector.get_weather_data(city)
+            "routes": routes,                    # keep as-is (route_name, duration_traffic, etc.)
+            "predictions": predictions,          # list of {time, congestion, confidence}
+            "currentTraffic": (predictions[0]["congestion"] if predictions else None),
+            "avgSpeed": avg_speed,
+            "weather": traffic_system.collector.get_weather_data(city),
+            "incidents": [],                      # ensure exists to avoid frontend errors
         }
 
         return jsonify(result)

@@ -712,7 +712,7 @@ class SmartTrafficManagementSystem:
         
         if incidents:
             predictions = [
-                self.adaptive_system.adjust_prediction(pred, incidents)
+                self.adaptive_system.adjust_prediction(pred["congestion"], incidents)
                 for pred in predictions
             ]
             
